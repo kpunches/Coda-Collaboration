@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The Academic Review Architecture — Leadership Briefing</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="A leadership briefing on entity-tied reviews, field-level threads, and a working reference implementation." />
+<meta property="og:title" content="The Academic Review Architecture" />
+<meta property="og:description" content="Entity-tied reviews, field-level threads, and a working reference implementation." />
+<meta property="og:type" content="website" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy:    #1E2761;
+  --navy-2:  #2E3E85;
+  --amber:   #D99B2C;
+  --ink:     #1E293B;
+  --muted:   #64748B;
+  --line:    #E2E8F0;
+  --bg:      #F7F5EF;
+  --card:    #FFFFFF;
+  --shadow:  0 12px 40px rgba(30, 39, 97, 0.14), 0 2px 8px rgba(30, 39, 97, 0.08);
+
+  --serif:   "Playfair Display", Georgia, "Times New Roman", serif;
+  --sans:    "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Subtle paper grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(30,39,97,0.03) 0, transparent 40%),
+    radial-gradient(circle at 80% 70%, rgba(217,155,44,0.04) 0, transparent 45%);
+  z-index: 0;
+}
+
+/* ─── HEADER CHROME ─── */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 32px 18px;
+  position: relative;
+  z-index: 10;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(to bottom, rgba(247,245,239,0.98), rgba(247,245,239,0.88));
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark {
+  width: 14px;
+  height: 14px;
+  background: var(--amber);
+  margin-top: 2px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.brand-kicker {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.brand-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.005em;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--navy);
+  padding: 8px 12px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.icon-btn:hover { background: var(--navy); color: #fff; border-color: var(--navy); }
+.icon-btn svg { width: 14px; height: 14px; }
+
+.download-menu { position: relative; }
+.download-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 240px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  display: none;
+  border-radius: 2px;
+  z-index: 50;
+}
+.download-menu.open .download-panel { display: block; }
+.download-panel a {
+  display: block;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: 2px;
+}
+.download-panel a:hover { background: var(--bg); color: var(--navy); }
+.download-panel .ext {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+/* ─── STAGE ─── */
+.stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 64px 20px;
+  min-height: calc(100vh - 160px);
+}
+
+.slide-frame {
+  position: relative;
+  width: 100%;
+  max-width: 1200px;
+  aspect-ratio: 16 / 9;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.slide-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+  opacity: 0;
+  transition: opacity .32s ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.slide-img.active { opacity: 1; }
+
+/* ─── NAV ARROWS ─── */
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(30, 39, 97, 0.92);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: none;
+  opacity: 0;
+  transition: opacity .2s ease, background-color .15s ease, transform .15s ease;
+  z-index: 5;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+}
+.nav-arrow svg { width: 18px; height: 18px; }
+.nav-arrow:hover { background: var(--amber); color: var(--navy); }
+.nav-arrow:active { transform: translateY(-50%) scale(0.96); }
+.nav-arrow.prev { left: 14px; }
+.nav-arrow.next { right: 14px; }
+.slide-frame:hover .nav-arrow,
+.nav-arrow:focus-visible { opacity: 1; }
+.nav-arrow:disabled { opacity: 0 !important; pointer-events: none; }
+
+/* ─── FOOTER CHROME ─── */
+.page-footer {
+  position: relative;
+  z-index: 10;
+  padding: 14px 32px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.counter {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--navy);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.counter .current {
+  font-weight: 700;
+  font-size: 20px;
+  margin-right: 2px;
+}
+.counter .sep { color: var(--muted); margin: 0 4px; }
+.counter .total { color: var(--muted); }
+
+.progress {
+  flex: 1;
+  height: 2px;
+  background: var(--line);
+  position: relative;
+  max-width: 560px;
+  overflow: hidden;
+}
+.progress-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: var(--amber);
+  width: 0;
+  transition: width .32s ease;
+}
+
+.slide-label {
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  max-width: 280px;
+  text-align: right;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── KEYBOARD HINT ─── */
+.kbd-hint {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  background: rgba(255,255,255,0.9);
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity .4s ease;
+  z-index: 20;
+  pointer-events: none;
+}
+.kbd-hint kbd {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  background: var(--navy);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 10px;
+  margin: 0 2px;
+}
+.kbd-hint.show { opacity: 1; }
+
+/* ─── FULLSCREEN ─── */
+.stage:fullscreen,
+.stage:-webkit-full-screen {
+  background: #000;
+  padding: 0;
+}
+.stage:fullscreen .slide-frame {
+  max-width: 100vw;
+  max-height: 100vh;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 720px) {
+  .page-header { padding: 14px 16px 12px; }
+  .brand-title { font-size: 15px; }
+  .brand-kicker { font-size: 8.5px; }
+  .icon-btn { padding: 6px 9px; font-size: 10px; }
+  .icon-btn .icon-btn-label { display: none; }
+  .stage { padding: 18px 8px 8px; min-height: auto; }
+  .nav-arrow { width: 38px; height: 38px; opacity: 1; background: rgba(30,39,97,0.82); }
+  .nav-arrow.prev { left: 8px; }
+  .nav-arrow.next { right: 8px; }
+  .page-footer { padding: 14px 16px 16px; flex-wrap: wrap; gap: 10px; }
+  .slide-label { display: none; }
+  .progress { max-width: none; }
+  .kbd-hint { display: none; }
+}
+
+/* ─── EMBEDDED MODE (when iframed in Coda) ─── */
+@media (max-height: 540px) {
+  .page-header { padding: 10px 16px 8px; }
+  .brand-title { font-size: 13px; }
+  .stage { padding: 8px 40px; min-height: calc(100vh - 80px); }
+  .page-footer { padding: 6px 16px 10px; }
+  .kbd-hint { display: none; }
+}
+</style>
+</head>
+
+<body>
+
+<header class="page-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"></div>
+    <div class="brand-text">
+      <span class="brand-kicker">A Leadership Briefing</span>
+      <span class="brand-title">The Academic Review Architecture</span>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" id="fs-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      <span class="icon-btn-label">Fullscreen</span>
+    </button>
+    <div class="download-menu" id="dl-menu">
+      <button class="icon-btn" id="dl-btn" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="icon-btn-label">Download</span>
+      </button>
+      <div class="download-panel" role="menu">
+        <a href="downloads/Academic-Review-Architecture.pptx" download role="menuitem">
+          <div>PowerPoint deck</div>
+          <div class="ext">.PPTX &middot; 13 slides</div>
+        </a>
+        <a href="downloads/Academic-Review-Architecture.pdf" download role="menuitem">
+          <div>PDF export</div>
+          <div class="ext">.PDF &middot; 13 pages</div>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <div class="slide-frame" id="frame" aria-roledescription="slide viewer">
+    <!-- Slides are injected here -->
+    <button class="nav-arrow prev" id="prev-btn" aria-label="Previous slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <button class="nav-arrow next" id="next-btn" aria-label="Next slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+</main>
+
+<footer class="page-footer">
+  <div class="counter" aria-live="polite">
+    <span class="current" id="counter-current">01</span>
+    <span class="sep">/</span>
+    <span class="total" id="counter-total">13</span>
+  </div>
+  <div class="progress" aria-hidden="true">
+    <div class="progress-bar" id="progress-bar"></div>
+  </div>
+  <div class="slide-label" id="slide-label">Title</div>
+</footer>
+
+<div class="kbd-hint" id="kbd-hint">
+  <kbd>←</kbd> <kbd>→</kbd> navigate &nbsp;·&nbsp; <kbd>F</kbd> fullscreen
+</div>
+
+<script>
+(function() {
+  // ─── SLIDE MANIFEST ────────────────────────────────────────────────
+  const SLIDES = [
+    { file: "slide-01.jpg", label: "Title" },
+    { file: "slide-02.jpg", label: "Executive Summary" },
+    { file: "slide-03.jpg", label: "The Architectural Waypoint" },
+    { file: "slide-04.jpg", label: "Rob's Confirmation" },
+    { file: "slide-05.jpg", label: "Three-Table Architecture" },
+    { file: "slide-06.jpg", label: "The Canonical Key" },
+    { file: "slide-07.jpg", label: "Registry Coverage Today" },
+    { file: "slide-08.jpg", label: "What the Chat Engine Delivers" },
+    { file: "slide-09.jpg", label: "Side by Side" },
+    { file: "slide-10.jpg", label: "MCP Automation Coverage" },
+    { file: "slide-11.jpg", label: "How to Position This to Rob" },
+    { file: "slide-12.jpg", label: "Migration Path" },
+    { file: "slide-13.jpg", label: "Three Asks of Leadership" },
+  ];
+
+  const frame = document.getElementById("frame");
+  const prevBtn = document.getElementById("prev-btn");
+  const nextBtn = document.getElementById("next-btn");
+  const counterCurrent = document.getElementById("counter-current");
+  const counterTotal = document.getElementById("counter-total");
+  const progressBar = document.getElementById("progress-bar");
+  const slideLabel = document.getElementById("slide-label");
+  const kbdHint = document.getElementById("kbd-hint");
+  const fsBtn = document.getElementById("fs-btn");
+  const dlMenu = document.getElementById("dl-menu");
+  const dlBtn = document.getElementById("dl-btn");
+  const stage = document.getElementById("stage");
+
+  // ─── BUILD SLIDE IMAGES ────────────────────────────────────────────
+  const imgs = [];
+  SLIDES.forEach((s, i) => {
+    const img = document.createElement("img");
+    img.className = "slide-img";
+    img.alt = `Slide ${i + 1}: ${s.label}`;
+    img.dataset.index = i;
+    // Lazy-load only neighbors initially
+    if (i === 0) {
+      img.src = "slides/" + s.file;
+      img.classList.add("active");
+    }
+    frame.insertBefore(img, prevBtn);
+    imgs.push(img);
+  });
+
+  counterTotal.textContent = String(SLIDES.length).padStart(2, "0");
+
+  let current = 0;
+
+  function loadNeighbors(idx) {
+    [idx - 1, idx, idx + 1, idx + 2].forEach(n => {
+      if (n >= 0 && n < SLIDES.length && !imgs[n].src) {
+        imgs[n].src = "slides/" + SLIDES[n].file;
+      }
+    });
+  }
+
+  function showSlide(idx, updateHash = true) {
+    if (idx < 0) idx = 0;
+    if (idx >= SLIDES.length) idx = SLIDES.length - 1;
+    loadNeighbors(idx);
+
+    imgs.forEach((img, i) => {
+      img.classList.toggle("active", i === idx);
+    });
+
+    current = idx;
+    counterCurrent.textContent = String(idx + 1).padStart(2, "0");
+    progressBar.style.width = ((idx + 1) / SLIDES.length * 100) + "%";
+    slideLabel.textContent = SLIDES[idx].label;
+
+    prevBtn.disabled = idx === 0;
+    nextBtn.disabled = idx === SLIDES.length - 1;
+
+    if (updateHash) {
+      const hash = "#slide-" + (idx + 1);
+      if (window.location.hash !== hash) {
+        history.replaceState(null, "", hash);
+      }
+    }
+  }
+
+  // ─── NAVIGATION ────────────────────────────────────────────────────
+  function next() { if (current < SLIDES.length - 1) showSlide(current + 1); }
+  function prev() { if (current > 0) showSlide(current - 1); }
+
+  prevBtn.addEventListener("click", prev);
+  nextBtn.addEventListener("click", next);
+
+  // Click on slide advances (but not on the arrows or download menu)
+  frame.addEventListener("click", (e) => {
+    if (e.target.closest(".nav-arrow")) return;
+    const rect = frame.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < rect.width / 2) prev(); else next();
+  });
+
+  // Keyboard
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    switch (e.key) {
+      case "ArrowRight":
+      case " ":
+      case "PageDown":
+        e.preventDefault(); next(); break;
+      case "ArrowLeft":
+      case "PageUp":
+        e.preventDefault(); prev(); break;
+      case "Home":
+        e.preventDefault(); showSlide(0); break;
+      case "End":
+        e.preventDefault(); showSlide(SLIDES.length - 1); break;
+      case "f":
+      case "F":
+        e.preventDefault(); toggleFullscreen(); break;
+      case "Escape":
+        if (dlMenu.classList.contains("open")) dlMenu.classList.remove("open");
+        break;
+    }
+  });
+
+  // Touch / swipe
+  let touchStartX = null;
+  frame.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 1) touchStartX = e.touches[0].clientX;
+  }, { passive: true });
+  frame.addEventListener("touchend", (e) => {
+    if (touchStartX === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 40) { dx < 0 ? next() : prev(); }
+    touchStartX = null;
+  });
+
+  // Fullscreen
+  function toggleFullscreen() {
+    const el = stage;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      (el.requestFullscreen || el.webkitRequestFullscreen).call(el).catch(()=>{});
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document).catch(()=>{});
+    }
+  }
+  fsBtn.addEventListener("click", toggleFullscreen);
+
+  // Download menu
+  dlBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dlMenu.classList.toggle("open");
+    dlBtn.setAttribute("aria-expanded", dlMenu.classList.contains("open"));
+  });
+  document.addEventListener("click", (e) => {
+    if (!dlMenu.contains(e.target)) dlMenu.classList.remove("open");
+  });
+
+  // Hash handling
+  function readHash() {
+    const m = /^#slide-(\d+)$/.exec(window.location.hash);
+    if (m) {
+      const n = parseInt(m[1], 10) - 1;
+      if (n >= 0 && n < SLIDES.length) showSlide(n, false);
+    }
+  }
+  window.addEventListener("hashchange", readHash);
+
+  // Keyboard hint — show briefly on first load, hide after 4s
+  setTimeout(() => kbdHint.classList.add("show"), 600);
+  setTimeout(() => kbdHint.classList.remove("show"), 4600);
+
+  // Init
+  readHash();
+  if (!window.location.hash) showSlide(0);
+
+  // Preload all images in background after first paint
+  window.addEventListener("load", () => {
+    setTimeout(() => SLIDES.forEach((s, i) => {
+      if (!imgs[i].src) imgs[i].src = "slides/" + s.file;
+    }), 400);
+  });
+})();
+</script>
+
+</body>
+</html>
